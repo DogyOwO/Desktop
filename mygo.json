@@ -6,6 +6,7 @@
   "out": "build",
   "urlSchemes": ["echomusic", "echo"],
   "macos": {
+    "icon": "assets/AppIcon.icns",
     "infoPlist": {
       "CFBundleVersion": "101",
       "CFBundleShortVersionString": "1.0.1"
