@@ -38,6 +38,7 @@ go_test(
         "lyrics_test.go",
         "playback_test.go",
         "playlists_test.go",
+        "podcasts_test.go",
         "rating_test.go",
         "search_test.go",
         "subscription_test.go",

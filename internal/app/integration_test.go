@@ -307,6 +307,46 @@ func TestHomeShowMoreAppendsContinuationSections(t *testing.T) {
 	}
 }
 
+func TestPodcastsShowMoreAppendsContinuationSections(t *testing.T) {
+	resetFakes()
+	a := newTestApp(t)
+	a.router.Push("/podcasts")
+	tt := ui.NewTester(a.view, 1000, 700)
+	tt.Frame()
+	a.page.feed.loading = false
+	a.page.feed.err = ""
+	a.page.feed.sections = []youtube.MusicSection{{
+		Title: "Films",
+		Items: []youtube.MusicItem{{
+			VideoID:     "ep-1",
+			Title:       "Film Episode",
+			Kind:        youtube.KindEpisode,
+			AspectRatio: youtube.AspectWide,
+		}},
+	}}
+	a.page.feed.more = "home-more"
+	a.page.rowsDirty = true
+	tt.Frame()
+	if !tt.HasText("Show more") {
+		t.Fatalf("podcasts page has no continuation control: %q", tt.Texts())
+	}
+	if err := tt.Click("Show more"); err != nil {
+		t.Fatal(err)
+	}
+	if homeMoreRequests.Load() != 1 {
+		t.Fatalf("podcasts continuation requests = %d, want 1", homeMoreRequests.Load())
+	}
+	if got := len(a.page.feed.sections); got != 2 {
+		t.Fatalf("podcasts sections = %d, want original and continuation sections", got)
+	}
+	if got := len(a.page.feed.sections[0].Items); got != 1 {
+		t.Errorf("first section items = %d, want 1 (must not append continuation items horizontally)", got)
+	}
+	if section := a.page.feed.sections[1]; section.Title != "More picks" || len(section.Items) != 1 || section.Items[0].Title != "More Ambient" {
+		t.Errorf("continuation section = %+v", section)
+	}
+}
+
 func TestSearchFlow(t *testing.T) {
 	a := newTestApp(t)
 	a.router.Push("/search")

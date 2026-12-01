@@ -18,6 +18,8 @@ const (
 	SearchAlbumsParams    = "EgWKAQIYAWoSEAUQAxAJ"
 	SearchPlaylistsParams = "EgWKAQIoAWoSEAUQAxAJ"
 	SearchArtistsParams   = "EgWKAQIgAWoSEAUQAxAJ"
+	SearchPodcastsParams  = "EgWKAQJQAWoSEBEQEBAFEAMQBBAKEBUQCRAO"
+	SearchEpisodesParams  = "EgWKAQJIAWoSEBEQEBAFEAMQBBAKEBUQCRAO"
 )
 
 type SearchOptions struct {

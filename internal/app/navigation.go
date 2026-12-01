@@ -391,7 +391,7 @@ func (a *app) loadMore() {
 	if token == "" || a.pageMore.busy() {
 		return
 	}
-	searching, home, podcast := r.id == routeSearch, r.id == routeHome, r.id == routePodcast
+	searching, shelfFeed, podcast := r.id == routeSearch, r.id == routeHome || r.id == routePodcasts, r.id == routePodcast
 	s.more, s.moreErr = "", ""
 	if suggestions {
 		s.similarMore = ""
@@ -427,7 +427,7 @@ func (a *app) loadMore() {
 			return
 		}
 		switch {
-		case home && len(more.sections) > 0:
+		case shelfFeed && len(more.sections) > 0:
 			s.sections = append(s.sections, more.sections...)
 		case r.id == routePlaylist && len(more.sections) > 0:
 			for _, section := range more.sections {

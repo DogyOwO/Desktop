@@ -55,7 +55,7 @@ func (a *app) pageList(c *ui.Context) {
 	if a.gridColumns(r) != a.page.rowsKey.columns {
 		c.Invalidate()
 	}
-	if ((r.id == routeSearch) || (r.id == routeHome && a.page.scroll != nil && a.page.scroll.Y > 0)) && a.list.AtEnd() {
+	if ((r.id == routeSearch) || ((r.id == routeHome || r.id == routePodcasts) && a.page.scroll != nil && a.page.scroll.Y > 0)) && a.list.AtEnd() {
 		if s := a.pageState(); s.more != "" && s.moreErr == "" {
 			a.loadMore()
 		}

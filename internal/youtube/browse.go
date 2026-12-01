@@ -68,8 +68,133 @@ func (c *Client) GetHomeFeed(ctx context.Context) (*BrowseResult, error) {
 	return c.browse(ctx, "FEmusic_home")
 }
 
+const homePodcastsParams = "ggMGSgQIDBAD"
+
 func (c *Client) GetPodcasts(ctx context.Context) (*BrowseResult, error) {
-	return c.browse(ctx, "FEmusic_podcasts")
+	result, err := c.browse(ctx, "FEmusic_podcasts")
+	if err == nil || !errors.Is(err, ErrNotFound) {
+		return result, err
+	}
+	if home, ok := c.getPodcastsFromHome(ctx); ok {
+		return home, nil
+	}
+	return c.getPodcastsFallback(ctx)
+}
+
+func (c *Client) getPodcastsFromHome(ctx context.Context) (*BrowseResult, bool) {
+	hadVisitorData := c.currentVisitorData() != ""
+	result, err := c.browseWithParams(ctx, "FEmusic_home", homePodcastsParams)
+	if err != nil {
+		return nil, false
+	}
+	if !hasPodcastContent(result) && c.cookieAuth == nil && !hadVisitorData && c.currentVisitorData() != "" {
+		result, err = c.browseWithParams(ctx, "FEmusic_home", homePodcastsParams)
+		if err != nil {
+			return nil, false
+		}
+	}
+	if !hasPodcastContent(result) {
+		return nil, false
+	}
+	if result.Title == "" {
+		result.Title = "Podcasts"
+	}
+	return result, true
+}
+
+func hasPodcastContent(result *BrowseResult) bool {
+	if result == nil {
+		return false
+	}
+	for _, section := range result.Sections {
+		for _, item := range section.Items {
+			if item.IsEpisode() || item.Target().Kind == TargetPodcast {
+				return true
+			}
+		}
+	}
+	for _, item := range result.Items {
+		if item.IsEpisode() || item.Target().Kind == TargetPodcast {
+			return true
+		}
+	}
+	return false
+}
+
+func (c *Client) getPodcastsFallback(ctx context.Context) (*BrowseResult, error) {
+	var (
+		saved    []MusicItem
+		shows    []MusicItem
+		episodes []MusicItem
+		showsErr error
+		epErr    error
+		group    sync.WaitGroup
+	)
+	if c.cookieAuth != nil {
+		group.Add(1)
+		go func() {
+			defer group.Done()
+			res, err := c.browse(ctx, "FEmusic_library_non_music_audio_list")
+			if err != nil {
+				return
+			}
+			for _, item := range res.Items {
+				if item.Target().Kind == TargetPodcast || item.IsEpisode() {
+					saved = append(saved, item)
+				}
+			}
+		}()
+	}
+	group.Add(2)
+	go func() {
+		defer group.Done()
+		var res *SearchResult
+		res, showsErr = c.Search(ctx, "podcasts", SearchOptions{Params: SearchPodcastsParams})
+		if showsErr != nil {
+			return
+		}
+		for _, item := range res.Items {
+			if item.Target().Kind == TargetPodcast {
+				shows = append(shows, item)
+			}
+		}
+	}()
+	go func() {
+		defer group.Done()
+		var res *SearchResult
+		res, epErr = c.Search(ctx, "podcasts", SearchOptions{Params: SearchEpisodesParams})
+		if epErr != nil {
+			return
+		}
+		for _, item := range res.Items {
+			if item.VideoID != "" {
+				item.Kind = KindEpisode
+				item.AspectRatio = AspectWide
+				episodes = append(episodes, item)
+			}
+		}
+	}()
+	group.Wait()
+
+	var sections []MusicSection
+	if len(saved) > 0 {
+		sections = append(sections, MusicSection{Title: "Your podcasts", Items: saved})
+	}
+	if len(shows) > 0 {
+		sections = append(sections, MusicSection{Title: "Popular shows", Items: shows})
+	}
+	if len(episodes) > 0 {
+		sections = append(sections, MusicSection{Title: "Popular episodes", Items: episodes})
+	}
+	if len(sections) == 0 {
+		if showsErr != nil {
+			return nil, showsErr
+		}
+		if epErr != nil {
+			return nil, epErr
+		}
+	}
+	return &BrowseResult{Title: "Podcasts", Sections: sections}, nil
 }
 
 func (c *Client) GetExplore(ctx context.Context) (*BrowseResult, error) {
@@ -381,7 +506,15 @@ func continuationToken(root any) string {
 }
 
 func (c *Client) browse(ctx context.Context, browseID string) (*BrowseResult, error) {
-	raw, err := c.execute(ctx, "browse", map[string]any{"browseId": browseID})
+	return c.browseWithParams(ctx, browseID, "")
+}
+
+func (c *Client) browseWithParams(ctx context.Context, browseID, params string) (*BrowseResult, error) {
+	payload := map[string]any{"browseId": browseID}
+	if params != "" {
+		payload["params"] = params
+	}
+	raw, err := c.execute(ctx, "browse", payload)
 	if err != nil {
 		return nil, err
 	}

@@ -302,26 +302,64 @@ var ErrUnreachable = errors.New("could not reach YouTube Music")
 
 var ErrUnauthorized = errors.New("youtube: the session was rejected")
 
-const maxErrorDiagnosticBytes = 256
+var ErrNotFound = errors.New("youtube: requested entity was not found")
+
+const (
+	maxErrorDiagnosticBytes = 256
+	maxErrorBodyBytes       = 2048
+	unreadableError         = "server returned an unreadable error response"
+)
 
 func responseError(operation string, resp *http.Response) error {
-	data, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorDiagnosticBytes+1))
-	diagnostic := strings.TrimSpace(string(data))
-	if int64(len(data)) > maxErrorDiagnosticBytes || strings.ContainsAny(diagnostic, "<>\r\n") || strings.Contains(diagnostic, "://") || strings.Contains(strings.ToLower(diagnostic), "cookie") || strings.Contains(strings.ToLower(diagnostic), "signature=") {
-		diagnostic = "server returned an unreadable error response"
-	} else {
-		diagnostic = strings.Map(func(r rune) rune {
-			if r < 0x20 || r == 0x7f {
-				return -1
-			}
-			return r
-		}, diagnostic)
-	}
+	data, _ := io.ReadAll(io.LimitReader(resp.Body, maxErrorBodyBytes+1))
+	diagnostic := extractErrorDiagnostic(data)
 	if diagnostic == "" {
 		diagnostic = http.StatusText(resp.StatusCode)
 	}
 	if resp.StatusCode == http.StatusUnauthorized || resp.StatusCode == http.StatusForbidden {
 		return fmt.Errorf("youtube: %s returned HTTP %d: %s: %w", operation, resp.StatusCode, diagnostic, ErrUnauthorized)
 	}
+	if resp.StatusCode == http.StatusNotFound {
+		return fmt.Errorf("youtube: %s returned HTTP %d: %s: %w", operation, resp.StatusCode, diagnostic, ErrNotFound)
+	}
 	return fmt.Errorf("youtube: %s returned HTTP %d: %s", operation, resp.StatusCode, diagnostic)
+}
+
+func extractErrorDiagnostic(data []byte) string {
+	var apiErr struct {
+		Error struct {
+			Message string `json:"message"`
+		} `json:"error"`
+	}
+	if err := json.Unmarshal(data, &apiErr); err == nil && strings.TrimSpace(apiErr.Error.Message) != "" {
+		if msg, ok := sanitizeErrorDiagnostic(apiErr.Error.Message); ok {
+			return msg
+		}
+		return unreadableError
+	}
+	if len(data) > maxErrorDiagnosticBytes {
+		return unreadableError
+	}
+	if msg, ok := sanitizeErrorDiagnostic(string(data)); ok {
+		return msg
+	}
+	return unreadableError
+}
+
+func sanitizeErrorDiagnostic(raw string) (string, bool) {
+	diagnostic := strings.TrimSpace(raw)
+	if len(diagnostic) > maxErrorDiagnosticBytes ||
+		strings.ContainsAny(diagnostic, "<>\r\n") ||
+		strings.Contains(diagnostic, "://") ||
+		strings.Contains(strings.ToLower(diagnostic), "cookie") ||
+		strings.Contains(strings.ToLower(diagnostic), "signature=") {
+		return "", false
+	}
+	diagnostic = strings.Map(func(r rune) rune {
+		if r < 0x20 || r == 0x7f {
+			return -1
+		}
+		return r
+	}, diagnostic)
+	return diagnostic, true
 }

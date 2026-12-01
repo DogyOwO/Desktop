@@ -398,7 +398,7 @@ func buildRows(rows []row, playable []youtube.MusicItem, r *route, s *pageState,
 			}
 		}
 		kind := rowCards
-		if mostlySongs && len(section.Items) >= minSongsForColumns && section.Items[0].Duration != "" {
+		if mostlySongs && len(section.Items) >= minSongsForColumns && section.Items[0].Duration != "" && !section.Items[0].IsEpisode() {
 			kind = rowColumns
 		}
 		if topShelf && r.id == routeHome && songs >= minSongsForColumns && songs == len(shown) {
