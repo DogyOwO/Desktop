@@ -75,31 +75,41 @@ func (c *Client) GetPodcasts(ctx context.Context) (*BrowseResult, error) {
 	if err == nil || !errors.Is(err, ErrNotFound) {
 		return result, err
 	}
-	if home, ok := c.getPodcastsFromHome(ctx); ok {
+	home, err := c.getPodcastsFromHome(ctx)
+	if err != nil {
+		return nil, err
+	}
+	if home != nil {
 		return home, nil
 	}
 	return c.getPodcastsFallback(ctx)
 }
 
-func (c *Client) getPodcastsFromHome(ctx context.Context) (*BrowseResult, bool) {
+func (c *Client) getPodcastsFromHome(ctx context.Context) (*BrowseResult, error) {
 	hadVisitorData := c.currentVisitorData() != ""
 	result, err := c.browseWithParams(ctx, "FEmusic_home", homePodcastsParams)
 	if err != nil {
-		return nil, false
+		if errors.Is(err, ErrUnauthorized) {
+			return nil, err
+		}
+		return nil, nil
 	}
 	if !hasPodcastContent(result) && c.cookieAuth == nil && !hadVisitorData && c.currentVisitorData() != "" {
 		result, err = c.browseWithParams(ctx, "FEmusic_home", homePodcastsParams)
 		if err != nil {
-			return nil, false
+			if errors.Is(err, ErrUnauthorized) {
+				return nil, err
+			}
+			return nil, nil
 		}
 	}
 	if !hasPodcastContent(result) {
-		return nil, false
+		return nil, nil
 	}
 	if result.Title == "" {
 		result.Title = "Podcasts"
 	}
-	return result, true
+	return result, nil
 }
 
 func hasPodcastContent(result *BrowseResult) bool {

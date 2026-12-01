@@ -341,6 +341,49 @@ func TestGetPodcastsDoesNotFallbackOnNon404Errors(t *testing.T) {
 	}
 }
 
+func TestGetPodcastsPropagatesHomeUnauthorized(t *testing.T) {
+	var libraryCalls atomic.Int32
+	var searchCalls atomic.Int32
+	server := httptest.NewServer(http.HandlerFunc(func(w http.ResponseWriter, r *http.Request) {
+		if strings.HasSuffix(r.URL.Path, "/search") {
+			searchCalls.Add(1)
+			http.Error(w, "unexpected search", http.StatusBadRequest)
+			return
+		}
+		var body map[string]any
+		_ = json.NewDecoder(r.Body).Decode(&body)
+		switch body["browseId"] {
+		case "FEmusic_podcasts":
+			w.WriteHeader(http.StatusNotFound)
+			_, _ = w.Write([]byte(realYouTube404Body))
+		case "FEmusic_home":
+			if body["params"] != homePodcastsParams {
+				http.Error(w, "unexpected params", http.StatusBadRequest)
+				return
+			}
+			w.WriteHeader(http.StatusUnauthorized)
+			_, _ = w.Write([]byte(`{"error":{"message":"session expired"}}`))
+		case "FEmusic_library_non_music_audio_list":
+			libraryCalls.Add(1)
+			http.Error(w, "unexpected library call", http.StatusBadRequest)
+		default:
+			http.Error(w, "unexpected browseId", http.StatusBadRequest)
+		}
+	}))
+	defer server.Close()
+
+	_, err := NewClient(Options{BaseURL: server.URL, APIKey: "k"}).GetPodcasts(context.Background())
+	if !errors.Is(err, ErrUnauthorized) {
+		t.Fatalf("err = %v, want ErrUnauthorized", err)
+	}
+	if libraryCalls.Load() != 0 {
+		t.Errorf("library calls = %d, want 0", libraryCalls.Load())
+	}
+	if searchCalls.Load() != 0 {
+		t.Errorf("search calls = %d, want 0", searchCalls.Load())
+	}
+}
+
 func TestResponseErrorExtractsJSONMessageAndWrapsErrNotFound(t *testing.T) {
 	t.Run("extracts YouTube 404 JSON message and wraps ErrNotFound", func(t *testing.T) {
 		resp := &http.Response{
