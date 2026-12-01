@@ -18,8 +18,8 @@ func (a *app) lastFMCard(c *ui.Context) {
 	sc := m3.Of(c).Scheme
 	a.settingsCard(c, "Last.fm", m3.IconMusicNote, func() {
 		switch {
-		case !s.client.Configured():
-			settingLabel(c, "Scrobbling", "This build of Echo Music has no Last.fm application key, so it cannot connect to Last.fm.")
+		case !s.client.Configured() || s.editingKeys:
+			a.lastFMCredentialsForm(c)
 		case s.connect.busy():
 			ui.Row(c).Gap(16).AlignItems(ui.Center).Children(func() {
 				settingLabel(c, "Waiting for approval", "Approve Echo Music on the Last.fm page that opened in your browser. Echo Music connects as soon as you do, and never sees your Last.fm password.").Grow(1)
@@ -31,6 +31,12 @@ func (a *app) lastFMCard(c *ui.Context) {
 		case a.settings.LastFMUser == "":
 			ui.Row(c).Gap(16).AlignItems(ui.Center).Children(func() {
 				settingLabel(c, "Scrobbling", "Send the tracks you listen to, and what is playing now, to your Last.fm profile.").Grow(1)
+				if !s.managedKeys {
+					if m3.Button(c, m3.ButtonSpec{Label: "Change API key", Kind: m3.Outlined, Size: m3.Medium56, Key: "lastfm-edit-keys"}).Clicked() {
+						s.editingKeys = true
+						s.credErr = ""
+					}
+				}
 				if m3.Button(c, m3.ButtonSpec{Label: "Connect Last.fm", Kind: m3.Filled, Size: m3.Medium56, Key: "lastfm-connect"}).Clicked() {
 					a.connectLastFM()
 				}
@@ -41,6 +47,53 @@ func (a *app) lastFMCard(c *ui.Context) {
 		if s.connectErr != "" {
 			m3.Text(c, m3.BodyMedium, s.connectErr).TextColor(sc.Error).MaxLines(3)
 		}
+	})
+}
+
+func (a *app) lastFMCredentialsForm(c *ui.Context) {
+	s := &a.scrobble
+	sc := m3.Of(c).Scheme
+	ui.Column(c).Gap(12).Children(func() {
+		ui.Row(c).Gap(16).AlignItems(ui.Center).Children(func() {
+			settingLabel(c, "Last.fm API credentials", "Enter your free Last.fm API key and shared secret to enable scrobbling. They are stored encrypted on this device.").Grow(1)
+			if m3.Button(c, m3.ButtonSpec{Label: "Get API key", Kind: m3.Outlined, Size: m3.Small40, Key: "lastfm-get-key"}).Clicked() {
+				if err := a.openURL(lastFMCreateAPIURL); err != nil {
+					s.credErr = "Could not open the browser: " + firstLine(err.Error())
+				}
+			}
+		})
+		ui.Column(c).Gap(8).Children(func() {
+			ui.TextInputBase(c.Key("lastfm-api-key"), &s.apiKeyInput).
+				FillWidth().Height(44).Padding(10, 12).Radius(m3.Medium).Background(sc.SurfaceContainerHigh).
+				TextColor(sc.OnSurface).FontSize(14).Label("API key").Placeholder("API key").
+				OnSubmit(a.saveLastFMCredentials)
+			ui.TextInputBase(c.Key("lastfm-api-secret"), &s.apiSecretInput).
+				Password().FillWidth().Height(44).Padding(10, 12).Radius(m3.Medium).Background(sc.SurfaceContainerHigh).
+				TextColor(sc.OnSurface).FontSize(14).Label("Shared secret").Placeholder("Shared secret").
+				OnSubmit(a.saveLastFMCredentials)
+		})
+		if s.credErr != "" {
+			m3.Text(c, m3.BodyMedium, s.credErr).TextColor(sc.Error).MaxLines(3)
+		}
+		ui.Row(c).Gap(8).Justify(ui.End).AlignItems(ui.Center).Children(func() {
+			if s.credSaving {
+				m3.LoadingIndicator(c, 32, false)
+			}
+			if s.editingKeys && s.client.Configured() && !s.managedKeys {
+				if m3.Button(c, m3.ButtonSpec{Label: "Remove API key", Kind: m3.TextOnly, Size: m3.Small40, Disabled: s.credSaving, Key: "lastfm-remove-keys"}).Clicked() {
+					a.clearLastFMCredentials()
+				}
+			}
+			if s.editingKeys && s.client.Configured() {
+				if m3.Button(c, m3.ButtonSpec{Label: "Cancel", Kind: m3.Outlined, Size: m3.Small40, Disabled: s.credSaving, Key: "lastfm-cancel-keys"}).Clicked() {
+					s.editingKeys = false
+					s.apiKeyInput, s.apiSecretInput, s.credErr = "", "", ""
+				}
+			}
+			if m3.Button(c, m3.ButtonSpec{Label: "Save", Kind: m3.Filled, Size: m3.Small40, Disabled: s.credSaving, Key: "lastfm-save-keys"}).Clicked() {
+				a.saveLastFMCredentials()
+			}
+		})
 	})
 }
 

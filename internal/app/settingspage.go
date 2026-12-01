@@ -13,9 +13,9 @@ import (
 
 	"github.com/EchoMusicApp/Echo-Music/internal/audio"
 	"github.com/EchoMusicApp/Echo-Music/internal/keymap"
-	"github.com/EchoMusicApp/Echo-Music/internal/settings"
 	"github.com/EchoMusicApp/Echo-Music/internal/m3"
 	"github.com/EchoMusicApp/Echo-Music/internal/player"
+	"github.com/EchoMusicApp/Echo-Music/internal/settings"
 )
 
 var swatches = []struct{ name, hex string }{
@@ -49,6 +49,7 @@ type settingsSearchState struct {
 var settingsRows = []settingsRow{
 	{key: "h-account", heading: "Account and Sync"},
 	{key: "account", search: "sign in profile account session", card: (*app).accountCard},
+	{key: "lastfm", search: "lastfm last.fm scrobble scrobbling api key secret profile", card: (*app).lastFMCard},
 	{key: "echo-connect", search: "echo connect lan sync pair code spotify playlists handoff remote phone", card: (*app).echoConnectCard},
 
 	{key: "h-look", heading: "Appearance and sound"},
@@ -210,10 +211,11 @@ type settingsCategory struct {
 var settingsCategories = []settingsCategory{
 	{
 		title:    "Account",
-		subtitle: "Manage your YouTube Music session and connected profile.",
+		subtitle: "Manage your YouTube Music session, connected profile, and Last.fm scrobbling.",
 		icon:     m3.IconPerson,
 		render: func(a *app, c *ui.Context) {
 			a.accountCard(c)
+			a.lastFMCard(c)
 		},
 	},
 	{

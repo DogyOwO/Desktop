@@ -469,17 +469,22 @@ func TestConnectingPausingAndDisconnectingInSettings(t *testing.T) {
 		t.Fatalf("Last.fm was called before the user asked: %v", f.calls)
 	}
 
-	if tt.HasText("Connect Last.fm") || tt.HasText("Last.fm") {
-		t.Fatalf("settings should not show Last.fm: %q", tt.Texts())
+	if !tt.HasText("Last.fm") || !tt.HasText("Connect Last.fm") {
+		t.Fatalf("settings should show Last.fm: %q", tt.Texts())
 	}
 
-	a.connectLastFM()
+	if err := tt.Click("Connect Last.fm"); err != nil {
+		t.Fatal(err)
+	}
 	tt.Frame()
 	if want := "https://www.last.fm/api/auth/?api_key=key&token=TOKEN"; len(opened) != 1 || opened[0] != want {
 		t.Fatalf("opened %v, want %s", opened, want)
 	}
 	if a.settings.LastFMUser != "neo" || a.scrobble.session != "SESSION-KEY" || a.scrobbling() == false {
 		t.Fatalf("user %q, session %q: connecting enables scrobbling at once", a.settings.LastFMUser, a.scrobble.session)
+	}
+	if !tt.HasText("Connected as neo") {
+		t.Fatalf("connected user not shown in settings: %q", tt.Texts())
 	}
 	if n := len(f.called("auth.getSession")); n != 3 {
 		t.Errorf("%d getSession calls, want 3: two before the approval, one after", n)
@@ -492,22 +497,28 @@ func TestConnectingPausingAndDisconnectingInSettings(t *testing.T) {
 		t.Errorf("settings file holds %s: the account's name belongs there, the key does not", data)
 	}
 
-	a.settings.LastFMPaused = true
-	a.saveSettings()
+	if err := tt.Click("Scrobble to Last.fm"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
 	if !a.settings.LastFMPaused || a.scrobbling() {
 		t.Error("pausing did not pause scrobbling")
 	}
 	if a.settings.LastFMUser != "neo" || a.scrobble.session == "" {
 		t.Error("pausing disconnected")
 	}
-	a.settings.LastFMPaused = false
-	a.saveSettings()
+	if err := tt.Click("Scrobble to Last.fm"); err != nil {
+		t.Fatal(err)
+	}
+	tt.Frame()
 	if a.settings.LastFMPaused || !a.scrobbling() {
 		t.Error("resuming did not resume scrobbling")
 	}
 
 	a.scrobble.outbox.Add(lastfm.Scrobble{Track: lastfm.Track{Artist: "A", Title: "T"}, Started: time.Now()})
-	a.disconnectLastFM()
+	if err := tt.Click("Disconnect"); err != nil {
+		t.Fatal(err)
+	}
 	tt.Frame()
 	if a.settings.LastFMUser != "" || a.scrobble.session != "" || a.scrobble.outbox.Len() != 0 {
 		t.Errorf("after disconnecting: user %q, session %q, pending %d", a.settings.LastFMUser, a.scrobble.session, a.scrobble.outbox.Len())
@@ -548,6 +559,79 @@ func TestWithoutAnApplicationKeyLastFmCannotBeConnected(t *testing.T) {
 	a.connectLastFM()
 	if a.scrobble.connect.busy() {
 		t.Error("connecting started without a key")
+	}
+}
+
+func TestCustomLastFMCredentialsValidateSaveReloadAndClear(t *testing.T) {
+	dir := t.TempDir()
+	credsFile := secretfile.File{Path: filepath.Join(dir, "lastfm-app.json"), Keychain: secretfile.NoKeychain{}, Name: "lastfm-creds"}
+	a := newTestApp(t)
+	a.saver.Path = filepath.Join(dir, "settings.json")
+	a.openScrobbler(lastFMSession(dir), filepath.Join(dir, "pending.json"))
+	a.openScrobbleCreds(credsFile)
+
+	a.router.Push("/settings")
+	tt := ui.NewTester(a.view, 1000, 1400)
+	tt.Frame()
+	if !tt.HasText("Last.fm API credentials") || !tt.HasText("Get API key") {
+		t.Fatalf("settings missing custom Last.fm API credentials form: %q", tt.Texts())
+	}
+
+	a.scrobble.apiKeyInput, a.scrobble.apiSecretInput = "", "secret123"
+	a.saveLastFMCredentials()
+	if a.scrobble.credErr == "" || a.scrobble.client.Configured() {
+		t.Fatalf("expected validation error for empty API key, got err=%q configured=%v", a.scrobble.credErr, a.scrobble.client.Configured())
+	}
+
+	a.scrobble.apiKeyInput, a.scrobble.apiSecretInput = "bad key!", "secret123"
+	a.saveLastFMCredentials()
+	if a.scrobble.credErr == "" || a.scrobble.client.Configured() {
+		t.Fatalf("expected validation error for non-alphanumeric API key, got err=%q configured=%v", a.scrobble.credErr, a.scrobble.client.Configured())
+	}
+
+	a.scrobble.apiKeyInput, a.scrobble.apiSecretInput = " CustomKey123 ", " Secret456 "
+	a.saveLastFMCredentials()
+	if a.scrobble.credErr != "" || !a.scrobble.client.Configured() {
+		t.Fatalf("saving valid credentials failed: err=%q configured=%v", a.scrobble.credErr, a.scrobble.client.Configured())
+	}
+	if a.scrobble.client.Key != "CustomKey123" || a.scrobble.client.Secret != "Secret456" {
+		t.Fatalf("client = %+v", a.scrobble.client)
+	}
+	if a.scrobble.apiKeyInput != "" || a.scrobble.apiSecretInput != "" {
+		t.Fatal("input buffers were not cleared after save")
+	}
+	tt.Frame()
+	if !tt.HasText("Connect Last.fm") || !tt.HasText("Change API key") {
+		t.Fatalf("configured state not shown after saving keys: %q", tt.Texts())
+	}
+	a.saver.Wait()
+	if data, err := os.ReadFile(a.saver.Path); err == nil && (strings.Contains(string(data), "CustomKey123") || strings.Contains(string(data), "Secret456")) {
+		t.Fatalf("settings.json leaked custom Last.fm credentials: %s", data)
+	}
+
+	b := newTestApp(t)
+	b.openScrobbler(lastFMSession(dir), filepath.Join(dir, "pending.json"))
+	b.openScrobbleCreds(credsFile)
+	b.loadScrobbleSession()
+	if !b.scrobble.client.Configured() || b.scrobble.client.Key != "CustomKey123" || b.scrobble.client.Secret != "Secret456" {
+		t.Fatalf("reloaded credentials mismatch: %+v", b.scrobble.client)
+	}
+
+	b.clearLastFMCredentials()
+	if b.scrobble.client.Configured() {
+		t.Fatal("client still configured after clearing custom credentials")
+	}
+	if _, err := credsFile.Load(context.Background()); !errors.Is(err, secretfile.ErrNotSaved) {
+		t.Fatalf("credentials file still present after clear: %v", err)
+	}
+}
+
+func TestEchoLastFMEnvVarsConfigureClient(t *testing.T) {
+	t.Setenv("ECHO_LASTFM_API_KEY", "EchoKey99")
+	t.Setenv("ECHO_LASTFM_SECRET", "EchoSecret99")
+	c := lastFMClient()
+	if !c.Configured() || c.Key != "EchoKey99" || c.Secret != "EchoSecret99" {
+		t.Fatalf("lastFMClient() = %+v, want EchoKey99/EchoSecret99", c)
 	}
 }
 

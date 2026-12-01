@@ -22,11 +22,11 @@ import (
 	"github.com/EchoMusicApp/Echo-Music/internal/diskcache"
 	"github.com/EchoMusicApp/Echo-Music/internal/mcpcontrol"
 	"github.com/EchoMusicApp/Echo-Music/internal/memprof"
+	"github.com/EchoMusicApp/Echo-Music/internal/player"
 	"github.com/EchoMusicApp/Echo-Music/internal/proc"
 	"github.com/EchoMusicApp/Echo-Music/internal/report"
 	"github.com/EchoMusicApp/Echo-Music/internal/secretfile"
 	"github.com/EchoMusicApp/Echo-Music/internal/settings"
-	"github.com/EchoMusicApp/Echo-Music/internal/player"
 	"github.com/EchoMusicApp/Echo-Music/internal/systemmedia"
 )
 
@@ -205,6 +205,7 @@ func (a *app) setup() {
 		a.historyPath = filepath.Join(directory, "history.json")
 		a.restorePlayback(filepath.Join(directory, "playback.json"))
 		a.openScrobbler(secretfile.File{Path: filepath.Join(directory, "lastfm-session.txt"), Keychain: mygo.Secrets, Name: credentialsKey}, filepath.Join(directory, "lastfm-pending.json"))
+		a.openScrobbleCreds(secretfile.File{Path: filepath.Join(directory, "lastfm-app.json"), Keychain: mygo.Secrets, Name: credentialsKey})
 		a.openCredits(filepath.Join(directory, "credits.json"))
 		a.openDownloads(filepath.Join(directory, "Downloads"))
 	} else {
