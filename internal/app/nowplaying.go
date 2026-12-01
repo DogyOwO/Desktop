@@ -3,6 +3,7 @@ package app
 import (
 	"context"
 	"log"
+	"runtime"
 	"strconv"
 	"time"
 
@@ -324,13 +325,25 @@ func (a *app) trackLineCentered(c *ui.Context, title, subtitle m3.Role, links bo
 	})
 }
 
+func localDeviceLabels(goos string) (name, heading, switched string) {
+	switch goos {
+	case "darwin":
+		return "This Mac", "THIS MAC", "Switched back to this Mac"
+	case "windows":
+		return "This PC", "THIS PC", "Switched back to this PC"
+	default:
+		return "This computer", "THIS COMPUTER", "Switched back to this computer"
+	}
+}
+
 func (a *app) devicesButton(c *ui.Context, key string) {
 	sc := m3.Of(c).Scheme
 	devices, err := getAudioOutputDevices()
 	if err != nil {
 		devices = nil
 	}
-	currentDevice := "This Mac"
+	localName, _, _ := localDeviceLabels(runtime.GOOS)
+	currentDevice := localName
 	pillIcon := m3.IconComputer
 	if activePeer, isLive := a.activeLANPeer(); isLive {
 		currentDevice = activePeer.Name
@@ -375,16 +388,17 @@ func (a *app) devicesButton(c *ui.Context, key string) {
 func (a *app) renderDeviceMenu(c *ui.Context, anchor ui.Element, open *bool, key string) {
 	sc := m3.Of(c).Scheme
 	devices, _ := getAudioOutputDevices()
+	localName, localHeading, _ := localDeviceLabels(runtime.GOOS)
 	m3.Menu(c, anchor, open, 276, func() {
-		ui.Column(c.Key(key + "-list")).Padding(4, 0).Gap(2).Children(func() {
+		ui.Column(c.Key(key+"-list")).Padding(4, 0).Gap(2).Children(func() {
 			ui.Row(c).Padding(6, 14, 4, 14).Children(func() {
-				m3.Text(c, m3.LabelSmall, "THIS MAC").TextColor(sc.OnSurfaceVariant).FontFeatures("case")
+				m3.Text(c, m3.LabelSmall, localHeading).TextColor(sc.OnSurfaceVariant).FontFeatures("case")
 			})
 			if len(devices) == 0 {
 				isLocalActive := a.lanActivePeerID == ""
 				row := ui.ButtonBase(c.Key(key + "-local-mac"))
 				row.Height(40).PaddingX(12).Gap(10).AlignItems(ui.Center).Radius(m3.Medium).Cursor(ui.CursorPointer).
-					Label("This Mac").Role(ui.RoleMenuItem).
+					Label(localName).Role(ui.RoleMenuItem).
 					Background(m3.StateFill(ui.Transparent, sc.OnSurface, row.Hovered(), row.Pressed(), row.FocusVisible()))
 				row.Children(func() {
 					col := sc.OnSurfaceVariant
@@ -394,7 +408,7 @@ func (a *app) renderDeviceMenu(c *ui.Context, anchor ui.Element, open *bool, key
 						textColor = sc.Primary
 					}
 					ui.Icon(c, m3.IconComputer).FontSize(16).TextColor(col).Shrink(0)
-					m3.LabelMedium.Style(ui.Text(c, "This Mac"), false).Grow(1).SingleLine().TextColor(textColor)
+					m3.LabelMedium.Style(ui.Text(c, localName), false).Grow(1).SingleLine().TextColor(textColor)
 					if isLocalActive {
 						ui.Icon(c, m3.IconCheck).FontSize(16).TextColor(sc.Primary).Shrink(0)
 					}

@@ -4,6 +4,7 @@ import (
 	"context"
 	"fmt"
 	"log"
+	"runtime"
 	"strings"
 	"time"
 
@@ -421,8 +422,9 @@ func (a *app) attachLANController(peer lansync.Peer) {
 }
 
 func (a *app) disconnectLANController() {
+	_, _, switched := localDeviceLabels(runtime.GOOS)
 	a.lanActivePeerID = ""
-	a.lanStatus = "Switched back to this Mac"
+	a.lanStatus = switched
 	a.refresh()
 }
 
@@ -748,7 +750,7 @@ func (a *app) lanSyncSetting(c *ui.Context) {
 						if p.Platform == "android" {
 							peerIcon = m3.IconSmartphone
 						}
-						card := ui.Column(c.Key("lan-peer-"+p.ID)).Gap(10).Padding(12).Radius(m3.Medium).Background(sc.SurfaceContainer)
+						card := ui.Column(c.Key("lan-peer-" + p.ID)).Gap(10).Padding(12).Radius(m3.Medium).Background(sc.SurfaceContainer)
 						if isLive || isPaired {
 							card.Border(1, sc.Primary.Alpha(0.5))
 						}
